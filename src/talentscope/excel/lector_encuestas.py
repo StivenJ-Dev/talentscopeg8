@@ -7,6 +7,8 @@ Estado (Sprint 0, equipo anterior):
 """
 import pandas as pd
 
+from talentscope.config import DATA_PROCESSED, DATA_RAW_EXCEL
+
 COLUMNAS_UNIANDINA = {
     "Cargo actual": "rol",
     "Años de experiencia": "anios_experiencia",
@@ -24,3 +26,34 @@ def leer_encuesta_uniandina(ruta) -> pd.DataFrame:
     df = df.rename(columns=COLUMNAS_UNIANDINA)
     df["fuente"] = "uniandina"
     return df
+
+
+COLUMNAS_EGRESADOS = {
+    "Programa": "programa",
+    "Fecha de grado": "fecha_grado",
+    "¿Empleado?": "empleado",
+    "Cargo": "cargo",
+    "Salario": "salario",
+}
+SI_NO = {"sí": True, "si": True, "no": False}
+
+
+def leer_egresados(ruta=DATA_RAW_EXCEL / "egresados_empleabilidad_2025.xlsx") -> pd.DataFrame:
+    df = pd.read_excel(ruta)
+    df = df.drop_duplicates()
+    df = df.drop(columns=["Documento"])
+    df = df.rename(columns=COLUMNAS_EGRESADOS)
+    df["empleado"] = df["empleado"].str.strip().str.lower().map(SI_NO)
+    fechas = df["fecha_grado"]
+    year_first = fechas.astype("string").str.strip().str.match(r"^\d{4}[-/]").fillna(False)
+    fechas_parseadas = pd.to_datetime(fechas, format="mixed", dayfirst=True, errors="coerce")
+    fechas_parseadas.loc[year_first] = pd.to_datetime(
+        fechas.loc[year_first], format="mixed", dayfirst=False, errors="coerce"
+    )
+    df["fecha_grado"] = fechas_parseadas.dt.date
+    return df.reset_index(drop=True)
+
+
+def guardar_egresados(df: pd.DataFrame) -> None:
+    DATA_PROCESSED.mkdir(parents=True, exist_ok=True)
+    df.to_csv(DATA_PROCESSED / "egresados.csv", index=False, encoding="utf-8")
